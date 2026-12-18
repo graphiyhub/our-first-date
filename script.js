@@ -122,6 +122,7 @@ function goToNext() {
   const card = app.querySelector(".card");
   if (card) card.classList.add("leaving");
   window.setTimeout(() => {
+    document.querySelectorAll(".escape-button.escape-fixed").forEach(button => button.remove());
     currentQuestion += 1;
     if (currentQuestion < questions.length) {
       renderQuestion();
@@ -146,77 +147,76 @@ function burstHearts(target) {
   }
 }
 
-function overlaps(a, b, gap = 8) {
+function overlaps(a, b, gap = 10) {
   return a.left < b.right + gap && a.right > b.left - gap &&
     a.top < b.bottom + gap && a.bottom > b.top - gap;
 }
 
+function escapeViewport() {
+  const vv = window.visualViewport;
+  return {
+    left: vv ? vv.offsetLeft : 0,
+    top: vv ? vv.offsetTop : 0,
+    width: vv ? vv.width : window.innerWidth,
+    height: vv ? vv.height : window.innerHeight
+  };
+}
+
 function escapeButton(button) {
-  const zone = button.closest(".escape-zone");
-  if (!zone) return;
+  if (!button.classList.contains("escape-fixed")) return;
+  const rect = button.getBoundingClientRect();
+  const width = rect.width;
+  const height = rect.height;
+  const viewport = escapeViewport();
+  const margin = 12;
+  const minX = viewport.left + margin;
+  const minY = viewport.top + margin;
+  const maxX = viewport.left + viewport.width - width - margin;
+  const maxY = viewport.top + viewport.height - height - margin;
+  if (maxX < minX || maxY < minY) return;
 
-  const zoneRect = zone.getBoundingClientRect();
-  const buttonRect = button.getBoundingClientRect();
-  const width = buttonRect.width;
-  const height = buttonRect.height;
-  const padding = 8;
-  const maxX = zoneRect.width - width - padding;
-  const maxY = zoneRect.height - height - padding;
-  if (maxX < padding || maxY < padding) return;
-
-  const currentLeft = buttonRect.left - zoneRect.left;
-  const currentTop = buttonRect.top - zoneRect.top;
-  const previousCenterX = currentLeft + width / 2;
-  const previousCenterY = currentTop + height / 2;
-  const significantDistance = Math.max(60, Math.min(140, Math.hypot(zoneRect.width, zoneRect.height) * .16));
-
-  const obstacles = [...zone.parentElement.querySelectorAll(".options .button:not(.escape-button)")]
-    .map(element => {
-      const rect = element.getBoundingClientRect();
-      return {
-        left: rect.left - zoneRect.left,
-        right: rect.right - zoneRect.left,
-        top: rect.top - zoneRect.top,
-        bottom: rect.bottom - zoneRect.top
-      };
-    });
+  const previousCenterX = rect.left + width / 2;
+  const previousCenterY = rect.top + height / 2;
+  const obstacles = [...document.querySelectorAll(".topbar, .card h1, .kicker, .options .button:not(.escape-button)")]
+    .filter(element => element !== button)
+    .map(element => element.getBoundingClientRect());
 
   let spot = null;
-  for (let i = 0; i < 260; i++) {
-    const x = random(padding, maxX);
-    const y = random(padding, maxY);
+  for (let i = 0; i < 400; i++) {
+    const x = random(minX, maxX);
+    const y = random(minY, maxY);
+    const candidate = { left: x, right: x + width, top: y, bottom: y + height };
     const centerX = x + width / 2;
     const centerY = y + height / 2;
-    const candidate = { left: x, right: x + width, top: y, bottom: y + height };
-    if (Math.hypot(centerX - previousCenterX, centerY - previousCenterY) < significantDistance) continue;
-    if (obstacles.some(rect => overlaps(candidate, rect))) continue;
+    if (Math.hypot(centerX - previousCenterX, centerY - previousCenterY) < 70) continue;
+    if (obstacles.some(obstacle => overlaps(candidate, obstacle))) continue;
     spot = { x, y };
     break;
   }
 
   if (!spot) {
-    const corners = [
-      { x: padding, y: padding }, { x: maxX, y: padding },
-      { x: padding, y: maxY }, { x: maxX, y: maxY }
-    ];
-    spot = corners
-      .map(candidate => {
-        const rect = { left: candidate.x, right: candidate.x + width, top: candidate.y, bottom: candidate.y + height };
-        const cx = candidate.x + width / 2;
-        const cy = candidate.y + height / 2;
-        return {
-          candidate,
-          rect,
-          distance: Math.hypot(cx - previousCenterX, cy - previousCenterY),
-          valid: !obstacles.some(obstacle => overlaps(rect, obstacle))
-        };
+    const candidates = [];
+    const stepX = Math.max(1, (maxX - minX) / 8);
+    const stepY = Math.max(1, (maxY - minY) / 8);
+    for (let x = minX; x <= maxX; x += stepX) {
+      for (let y = minY; y <= maxY; y += stepY) candidates.push({ x, y });
+    }
+    spot = candidates
+      .filter(candidate => {
+        const r = { left: candidate.x, right: candidate.x + width, top: candidate.y, bottom: candidate.y + height };
+        return !obstacles.some(obstacle => overlaps(r, obstacle));
       })
-      .filter(item => item.valid)
-      .sort((a, b) => b.distance - a.distance)[0]?.candidate || { x: padding, y: padding };
+      .sort((a, b) => {
+        const da = Math.hypot(a.x + width / 2 - previousCenterX, a.y + height / 2 - previousCenterY);
+        const db = Math.hypot(b.x + width / 2 - previousCenterX, b.y + height / 2 - previousCenterY);
+        return db - da;
+      })[0];
   }
 
-  button.style.left = `${Math.max(padding, Math.min(spot.x, maxX))}px`;
-  button.style.top = `${Math.max(padding, Math.min(spot.y, maxY))}px`;
+  if (spot) {
+    button.style.left = `${Math.max(minX, Math.min(spot.x, maxX))}px`;
+    button.style.top = `${Math.max(minY, Math.min(spot.y, maxY))}px`;
+  }
   button.classList.remove("escape-pop");
   void button.offsetWidth;
   button.classList.add("escape-pop");
@@ -232,7 +232,7 @@ function makeEscapeButton(text) {
   const trigger = event => {
     if (event && event.cancelable) event.preventDefault();
     const now = performance.now();
-    if (now - lastTrigger < 240) return;
+    if (now - lastTrigger < 120) return;
     lastTrigger = now;
     escapeButton(button);
   };
@@ -250,32 +250,31 @@ function makeEscapeButton(text) {
   return button;
 }
 
-function initializeEscapeZone(zone, button) {
-  zone.append(
-    Object.assign(document.createElement("span"), { className: "zone-heart", textContent: "♡" }),
-    Object.assign(document.createElement("span"), { className: "zone-spark", textContent: "✦" })
-  );
-  zone.append(button);
-  requestAnimationFrame(() => {
-    const zoneRect = zone.getBoundingClientRect();
-    const buttonRect = button.getBoundingClientRect();
-    button.style.left = `${Math.min(8, zoneRect.width - buttonRect.width - 8)}px`;
-    button.style.top = `${Math.min(8, zoneRect.height - buttonRect.height - 8)}px`;
-  });
-
-  if ("ResizeObserver" in window) {
-    new ResizeObserver(() => {
-      const zoneRect = zone.getBoundingClientRect();
-      const buttonRect = button.getBoundingClientRect();
-      const maxX = zoneRect.width - buttonRect.width - 8;
-      const maxY = zoneRect.height - buttonRect.height - 8;
-      const currentX = parseFloat(button.style.left) || 0;
-      const currentY = parseFloat(button.style.top) || 0;
-      button.style.left = `${Math.max(8, Math.min(currentX, maxX))}px`;
-      button.style.top = `${Math.max(8, Math.min(currentY, maxY))}px`;
-    }).observe(zone);
-  }
+function initializeEscapeButton(button) {
+  const originalRect = button.getBoundingClientRect();
+  document.body.append(button);
+  button.classList.add("escape-fixed");
+  const viewport = escapeViewport();
+  const margin = 12;
+  button.style.left = `${Math.max(viewport.left + margin, Math.min(originalRect.left, viewport.left + viewport.width - originalRect.width - margin))}px`;
+  button.style.top = `${Math.max(viewport.top + margin, Math.min(originalRect.top, viewport.top + viewport.height - originalRect.height - margin))}px`;
+  requestAnimationFrame(() => escapeButton(button));
 }
+
+function clampEscapeButtons() {
+  document.querySelectorAll(".escape-button.escape-fixed").forEach(button => {
+    const rect = button.getBoundingClientRect();
+    const viewport = escapeViewport();
+    const margin = 12;
+    const maxX = viewport.left + viewport.width - rect.width - margin;
+    const maxY = viewport.top + viewport.height - rect.height - margin;
+    button.style.left = `${Math.max(viewport.left + margin, Math.min(rect.left, maxX))}px`;
+    button.style.top = `${Math.max(viewport.top + margin, Math.min(rect.top, maxY))}px`;
+  });
+}
+
+window.addEventListener("resize", clampEscapeButtons);
+window.visualViewport?.addEventListener("resize", clampEscapeButtons);
 
 function renderQuestion() {
   updateProgress();
@@ -299,11 +298,11 @@ function renderQuestion() {
       burstHearts(stationary);
       window.setTimeout(goToNext, 180);
     });
-    options.append(stationary);
-    const zone = document.createElement("div");
-    zone.className = "escape-zone";
-    card.insertBefore(zone, options);
-    initializeEscapeZone(zone, makeEscapeButton(question.escape));
+    const escape = makeEscapeButton(question.escape);
+    options.append(stationary, escape);
+    app.replaceChildren(card);
+    initializeEscapeButton(escape);
+    return;
   } else {
     question.options.forEach(option => {
       const button = document.createElement("button");
