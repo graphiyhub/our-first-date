@@ -122,7 +122,6 @@ function goToNext() {
   const card = app.querySelector(".card");
   if (card) card.classList.add("leaving");
   window.setTimeout(() => {
-    document.querySelectorAll(".escape-button.escaping-fixed").forEach(button => button.remove());
     currentQuestion += 1;
     if (currentQuestion < questions.length) {
       renderQuestion();
@@ -147,59 +146,45 @@ function burstHearts(target) {
   }
 }
 
-function overlaps(a, b, gap = 12) {
+function overlaps(a, b, gap = 8) {
   return a.left < b.right + gap && a.right > b.left - gap &&
     a.top < b.bottom + gap && a.bottom > b.top - gap;
 }
 
 function escapeButton(button) {
-  const current = button.getBoundingClientRect();
-  const width = current.width || button.offsetWidth;
-  const height = current.height || button.offsetHeight;
+  const zone = button.closest(".escape-zone");
+  if (!zone) return;
 
-  if (!button.classList.contains("escaping-fixed")) {
-    button.classList.add("escaping-fixed");
-    document.body.append(button);
-  }
+  const zoneRect = zone.getBoundingClientRect();
+  const buttonRect = button.getBoundingClientRect();
+  const width = buttonRect.width;
+  const height = buttonRect.height;
+  const padding = 8;
+  const maxX = zoneRect.width - width - padding;
+  const maxY = zoneRect.height - height - padding;
+  if (maxX < padding || maxY < padding) return;
 
-  const vv = window.visualViewport;
-  const viewportWidth = vv ? vv.width : window.innerWidth;
-  const viewportHeight = vv ? vv.height : window.innerHeight;
-  const viewportLeft = 0;
-  const viewportTop = 0;
-  const margin = 15;
-  const minX = viewportLeft + margin;
-  const minY = viewportTop + margin;
-  const maxX = viewportLeft + viewportWidth - width - margin;
-  const maxY = viewportTop + viewportHeight - height - margin;
+  const currentLeft = buttonRect.left - zoneRect.left;
+  const currentTop = buttonRect.top - zoneRect.top;
+  const previousCenterX = currentLeft + width / 2;
+  const previousCenterY = currentTop + height / 2;
+  const significantDistance = Math.max(60, Math.min(140, Math.hypot(zoneRect.width, zoneRect.height) * .16));
 
-  if (maxX < minX || maxY < minY) {
-    button.style.left = `${Math.max(viewportLeft, minX)}px`;
-    button.style.top = `${Math.max(viewportTop, minY)}px`;
-    return;
-  }
-
-  const previous = {
-    left: current.left,
-    top: current.top,
-    right: current.right,
-    bottom: current.bottom
-  };
-  const previousCenterX = previous.left + width / 2;
-  const previousCenterY = previous.top + height / 2;
-  const significantDistance = Math.min(180, Math.max(90, Math.hypot(viewportWidth, viewportHeight) * .16));
-
-  const obstacles = [...document.querySelectorAll(".card, .topbar, .options .button:not(.escape-button)")]
-    .filter(element => element !== button)
+  const obstacles = [...zone.parentElement.querySelectorAll(".options .button:not(.escape-button)")]
     .map(element => {
       const rect = element.getBoundingClientRect();
-      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+      return {
+        left: rect.left - zoneRect.left,
+        right: rect.right - zoneRect.left,
+        top: rect.top - zoneRect.top,
+        bottom: rect.bottom - zoneRect.top
+      };
     });
 
   let spot = null;
   for (let i = 0; i < 260; i++) {
-    const x = random(minX, maxX);
-    const y = random(minY, maxY);
+    const x = random(padding, maxX);
+    const y = random(padding, maxY);
     const centerX = x + width / 2;
     const centerY = y + height / 2;
     const candidate = { left: x, right: x + width, top: y, bottom: y + height };
@@ -211,8 +196,8 @@ function escapeButton(button) {
 
   if (!spot) {
     const corners = [
-      { x: minX, y: minY }, { x: maxX, y: minY },
-      { x: minX, y: maxY }, { x: maxX, y: maxY }
+      { x: padding, y: padding }, { x: maxX, y: padding },
+      { x: padding, y: maxY }, { x: maxX, y: maxY }
     ];
     spot = corners
       .map(candidate => {
@@ -227,11 +212,11 @@ function escapeButton(button) {
         };
       })
       .filter(item => item.valid)
-      .sort((a, b) => b.distance - a.distance)[0]?.candidate || { x: minX, y: minY };
+      .sort((a, b) => b.distance - a.distance)[0]?.candidate || { x: padding, y: padding };
   }
 
-  button.style.left = `${Math.max(minX, Math.min(spot.x, maxX))}px`;
-  button.style.top = `${Math.max(minY, Math.min(spot.y, maxY))}px`;
+  button.style.left = `${Math.max(padding, Math.min(spot.x, maxX))}px`;
+  button.style.top = `${Math.max(padding, Math.min(spot.y, maxY))}px`;
   button.classList.remove("escape-pop");
   void button.offsetWidth;
   button.classList.add("escape-pop");
@@ -243,12 +228,11 @@ function makeEscapeButton(text) {
   button.className = "button escape-button";
   button.textContent = text;
   let lastTrigger = 0;
-  let touchPointerDown = false;
 
   const trigger = event => {
     if (event && event.cancelable) event.preventDefault();
     const now = performance.now();
-    if (now - lastTrigger < 280) return;
+    if (now - lastTrigger < 240) return;
     lastTrigger = now;
     escapeButton(button);
   };
@@ -257,38 +241,41 @@ function makeEscapeButton(text) {
     if (event.pointerType === "mouse" || event.pointerType === "") trigger(event);
   });
   button.addEventListener("pointerdown", event => {
-    if (event.pointerType === "touch") {
-      event.preventDefault();
-      touchPointerDown = true;
-      window.setTimeout(() => { touchPointerDown = false; }, 500);
-      escapeButton(button);
-      return;
-    }
     trigger(event);
   });
   button.addEventListener("click", event => {
     event.preventDefault();
-    if (!touchPointerDown && performance.now() - lastTrigger > 280) trigger(event);
   });
   button.addEventListener("contextmenu", event => event.preventDefault());
   return button;
 }
 
-function clampEscapeButtons() {
-  document.querySelectorAll(".escape-button.escaping-fixed").forEach(button => {
-    const rect = button.getBoundingClientRect();
-    const vv = window.visualViewport;
-    const left = 0;
-    const top = 0;
-    const width = vv ? vv.width : window.innerWidth;
-    const height = vv ? vv.height : window.innerHeight;
-    button.style.left = `${Math.max(left + 15, Math.min(rect.left, left + width - rect.width - 15))}px`;
-    button.style.top = `${Math.max(top + 15, Math.min(rect.top, top + height - rect.height - 15))}px`;
+function initializeEscapeZone(zone, button) {
+  zone.append(
+    Object.assign(document.createElement("span"), { className: "zone-heart", textContent: "♡" }),
+    Object.assign(document.createElement("span"), { className: "zone-spark", textContent: "✦" })
+  );
+  zone.append(button);
+  requestAnimationFrame(() => {
+    const zoneRect = zone.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    button.style.left = `${Math.min(8, zoneRect.width - buttonRect.width - 8)}px`;
+    button.style.top = `${Math.min(8, zoneRect.height - buttonRect.height - 8)}px`;
   });
-}
 
-window.addEventListener("resize", clampEscapeButtons);
-window.visualViewport?.addEventListener("resize", clampEscapeButtons);
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(() => {
+      const zoneRect = zone.getBoundingClientRect();
+      const buttonRect = button.getBoundingClientRect();
+      const maxX = zoneRect.width - buttonRect.width - 8;
+      const maxY = zoneRect.height - buttonRect.height - 8;
+      const currentX = parseFloat(button.style.left) || 0;
+      const currentY = parseFloat(button.style.top) || 0;
+      button.style.left = `${Math.max(8, Math.min(currentX, maxX))}px`;
+      button.style.top = `${Math.max(8, Math.min(currentY, maxY))}px`;
+    }).observe(zone);
+  }
+}
 
 function renderQuestion() {
   updateProgress();
@@ -312,7 +299,11 @@ function renderQuestion() {
       burstHearts(stationary);
       window.setTimeout(goToNext, 180);
     });
-    options.append(stationary, makeEscapeButton(question.escape));
+    options.append(stationary);
+    const zone = document.createElement("div");
+    zone.className = "escape-zone";
+    card.insertBefore(zone, options);
+    initializeEscapeZone(zone, makeEscapeButton(question.escape));
   } else {
     question.options.forEach(option => {
       const button = document.createElement("button");
