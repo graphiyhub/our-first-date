@@ -88,13 +88,13 @@ const questions = [
   {
     kicker: "A tiny plan",
     heading: "Now comes the important part... What should we do?",
-    options: ["Watch a movie", "Go for a long walk", "Both? ❤️"],
+    options: ["Watch a movie", "Go for a long walk", "Both? 🥺❤️"],
     answerKey: "plan"
   },
   {
     kicker: "Transportation arrangements",
     heading: "How should I pick you up?",
-    options: ["On scooty?", "I'll come by cab", "Let's figure it out together ❤️"],
+    options: ["On your scooty?", "I'll come by cab", "Let's figure it out together ❤️"],
     answerKey: "pickup"
   },
   {
@@ -122,6 +122,7 @@ function goToNext() {
   const card = app.querySelector(".card");
   if (card) card.classList.add("leaving");
   window.setTimeout(() => {
+    document.querySelectorAll(".escape-button.escaping-fixed").forEach(button => button.remove());
     currentQuestion += 1;
     if (currentQuestion < questions.length) {
       renderQuestion();
@@ -129,21 +130,6 @@ function goToNext() {
       renderFinal();
     }
   }, 240);
-}
-
-function viewportBounds() {
-  const vv = window.visualViewport;
-  return {
-    left: vv ? vv.offsetLeft : 0,
-    top: vv ? vv.offsetTop : 0,
-    width: vv ? vv.width : window.innerWidth,
-    height: vv ? vv.height : window.innerHeight
-  };
-}
-
-function rectsOverlap(a, b, gap = 8) {
-  return a.left < b.right + gap && a.right > b.left - gap &&
-    a.top < b.bottom + gap && a.bottom > b.top - gap;
 }
 
 function burstHearts(target) {
@@ -161,62 +147,98 @@ function burstHearts(target) {
   }
 }
 
-function moveButton(button) {
-  const bounds = viewportBounds();
-  const rect = button.getBoundingClientRect();
-  const width = rect.width || button.offsetWidth;
-  const height = rect.height || button.offsetHeight;
+function overlaps(a, b, gap = 12) {
+  return a.left < b.right + gap && a.right > b.left - gap &&
+    a.top < b.bottom + gap && a.bottom > b.top - gap;
+}
 
-  if (!button.classList.contains("moving")) {
-    button.style.width = `${width}px`;
-    button.style.height = `${height}px`;
-    button.classList.add("moving");
-    button.style.left = `${rect.left}px`;
-    button.style.top = `${rect.top}px`;
+function escapeButton(button) {
+  if (button.dataset.escaping === "true") return;
+  button.dataset.escaping = "true";
+  window.setTimeout(() => { button.dataset.escaping = "false"; }, 280);
+
+  const current = button.getBoundingClientRect();
+  const width = current.width || button.offsetWidth;
+  const height = current.height || button.offsetHeight;
+
+  if (!button.classList.contains("escaping-fixed")) {
+    button.classList.add("escaping-fixed");
+    document.body.append(button);
   }
 
-  const padding = 8;
-  const blocked = [...document.querySelectorAll(".card, .topbar")].map(element => {
-    const r = element.getBoundingClientRect();
-    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-  });
-  const minX = bounds.left + padding;
-  const minY = bounds.top + padding;
-  const maxX = bounds.left + bounds.width - width - padding;
-  const maxY = bounds.top + bounds.height - height - padding;
-  if (maxX < minX || maxY < minY) return;
+  const vv = window.visualViewport;
+  const viewportWidth = vv ? vv.width : window.innerWidth;
+  const viewportHeight = vv ? vv.height : window.innerHeight;
+  const viewportLeft = vv ? vv.offsetLeft : 0;
+  const viewportTop = vv ? vv.offsetTop : 0;
+  const margin = 15;
+  const minX = viewportLeft + margin;
+  const minY = viewportTop + margin;
+  const maxX = viewportLeft + viewportWidth - width - margin;
+  const maxY = viewportTop + viewportHeight - height - margin;
+
+  if (maxX < minX || maxY < minY) {
+    button.style.left = `${Math.max(viewportLeft, minX)}px`;
+    button.style.top = `${Math.max(viewportTop, minY)}px`;
+    return;
+  }
+
+  const previous = {
+    left: current.left,
+    top: current.top,
+    right: current.right,
+    bottom: current.bottom
+  };
+  const previousCenterX = previous.left + width / 2;
+  const previousCenterY = previous.top + height / 2;
+  const significantDistance = Math.min(180, Math.max(90, Math.hypot(viewportWidth, viewportHeight) * .16));
+
+  const obstacles = [...document.querySelectorAll(".card, .topbar, .options .button:not(.escape-button)")]
+    .filter(element => element !== button)
+    .map(element => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+    });
 
   let spot = null;
-  for (let i = 0; i < 180; i++) {
-    const x = random(minX, Math.max(minX, maxX));
-    const y = random(minY, Math.max(minY, maxY));
+  for (let i = 0; i < 260; i++) {
+    const x = random(minX, maxX);
+    const y = random(minY, maxY);
+    const centerX = x + width / 2;
+    const centerY = y + height / 2;
     const candidate = { left: x, right: x + width, top: y, bottom: y + height };
-    if (!blocked.some(area => rectsOverlap(candidate, area))) {
-      spot = { x, y };
-      break;
-    }
+    if (Math.hypot(centerX - previousCenterX, centerY - previousCenterY) < significantDistance) continue;
+    if (obstacles.some(rect => overlaps(candidate, rect))) continue;
+    spot = { x, y };
+    break;
   }
 
   if (!spot) {
-    const candidates = [
-      { x: minX, y: minY },
-      { x: maxX, y: minY },
-      { x: minX, y: maxY },
-      { x: maxX, y: maxY }
+    const corners = [
+      { x: minX, y: minY }, { x: maxX, y: minY },
+      { x: minX, y: maxY }, { x: maxX, y: maxY }
     ];
-    spot = candidates.find(candidate => {
-      const candidateRect = {
-        left: candidate.x, right: candidate.x + width,
-        top: candidate.y, bottom: candidate.y + height
-      };
-      return !blocked.some(area => rectsOverlap(candidateRect, area));
-    }) || { x: minX, y: minY };
+    spot = corners
+      .map(candidate => {
+        const rect = { left: candidate.x, right: candidate.x + width, top: candidate.y, bottom: candidate.y + height };
+        const cx = candidate.x + width / 2;
+        const cy = candidate.y + height / 2;
+        return {
+          candidate,
+          rect,
+          distance: Math.hypot(cx - previousCenterX, cy - previousCenterY),
+          valid: !obstacles.some(obstacle => overlaps(rect, obstacle))
+        };
+      })
+      .filter(item => item.valid)
+      .sort((a, b) => b.distance - a.distance)[0]?.candidate || { x: minX, y: minY };
   }
 
-  const safeX = Math.max(minX, Math.min(spot.x, maxX));
-  const safeY = Math.max(minY, Math.min(spot.y, maxY));
-  button.style.left = `${safeX}px`;
-  button.style.top = `${safeY}px`;
+  button.style.left = `${Math.max(minX, Math.min(spot.x, maxX))}px`;
+  button.style.top = `${Math.max(minY, Math.min(spot.y, maxY))}px`;
+  button.classList.remove("escape-pop");
+  void button.offsetWidth;
+  button.classList.add("escape-pop");
 }
 
 function makeEscapeButton(text) {
@@ -224,38 +246,43 @@ function makeEscapeButton(text) {
   button.type = "button";
   button.className = "button escape-button";
   button.textContent = text;
-  let lastPointerMove = -Infinity;
-  let lastTouchMove = -Infinity;
+  let lastTrigger = 0;
 
-  const now = () => performance.now();
+  const trigger = event => {
+    if (event && event.cancelable) event.preventDefault();
+    const now = performance.now();
+    if (now - lastTrigger < 280) return;
+    lastTrigger = now;
+    escapeButton(button);
+  };
 
-  button.addEventListener("mouseenter", event => {
-    if (event.buttons === 0) moveButton(button);
+  button.addEventListener("pointerenter", event => {
+    if (event.pointerType === "mouse" || event.pointerType === "") trigger(event);
   });
-
-  button.addEventListener("pointerdown", event => {
-    event.preventDefault();
-    if (event.pointerType === "touch" && now() - lastTouchMove < 250) return;
-    lastPointerMove = now();
-    moveButton(button);
-  });
-
-  button.addEventListener("touchstart", event => {
-    event.preventDefault();
-    if (now() - lastPointerMove > 250) {
-      lastTouchMove = now();
-      moveButton(button);
-    }
-  }, { passive: false });
-
+  button.addEventListener("pointerdown", trigger);
   button.addEventListener("click", event => {
     event.preventDefault();
-    const elapsed = now() - Math.max(lastPointerMove, lastTouchMove);
-    if (elapsed > 250) moveButton(button);
+    if (performance.now() - lastTrigger > 280) trigger(event);
   });
   button.addEventListener("contextmenu", event => event.preventDefault());
   return button;
 }
+
+function clampEscapeButtons() {
+  document.querySelectorAll(".escape-button.escaping-fixed").forEach(button => {
+    const rect = button.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const left = vv ? vv.offsetLeft : 0;
+    const top = vv ? vv.offsetTop : 0;
+    const width = vv ? vv.width : window.innerWidth;
+    const height = vv ? vv.height : window.innerHeight;
+    button.style.left = `${Math.max(left + 15, Math.min(rect.left, left + width - rect.width - 15))}px`;
+    button.style.top = `${Math.max(top + 15, Math.min(rect.top, top + height - rect.height - 15))}px`;
+  });
+}
+
+window.addEventListener("resize", clampEscapeButtons);
+window.visualViewport?.addEventListener("resize", clampEscapeButtons);
 
 function renderQuestion() {
   updateProgress();
