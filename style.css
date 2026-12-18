@@ -239,10 +239,24 @@ h1 { font-size: clamp(30px, 7vw, 46px); }
 .escape-button {
   position: relative;
   z-index: 60;
-  transition: left .32s cubic-bezier(.2,.9,.3,1), top .32s cubic-bezier(.2,.9,.3,1), transform .32s ease;
+  transition: left .25s cubic-bezier(.2,.9,.3,1), top .25s cubic-bezier(.2,.9,.3,1), transform .25s ease;
 }
 
-.escape-button.moving { position: fixed; margin: 0; }
+.escape-button.escaping-fixed {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  transition: left .25s cubic-bezier(.2,.9,.3,1), top .25s cubic-bezier(.2,.9,.3,1), transform .25s ease;
+}
+
+.escape-button.escape-pop { animation: escape-pop .25s ease; }
+
+@keyframes escape-pop {
+  0% { transform: scale(1); }
+  50% { transform: scale(.94) rotate(-2deg); }
+  100% { transform: scale(1); }
+}
+
 .heart-burst { position: fixed; z-index: 100; pointer-events: none; animation: burst .75s ease-out forwards; }
 @keyframes burst { to { transform: translate(var(--x), var(--y)) rotate(180deg) scale(.4); opacity: 0; } }
 
