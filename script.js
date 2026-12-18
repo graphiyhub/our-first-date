@@ -153,10 +153,6 @@ function overlaps(a, b, gap = 12) {
 }
 
 function escapeButton(button) {
-  if (button.dataset.escaping === "true") return;
-  button.dataset.escaping = "true";
-  window.setTimeout(() => { button.dataset.escaping = "false"; }, 280);
-
   const current = button.getBoundingClientRect();
   const width = current.width || button.offsetWidth;
   const height = current.height || button.offsetHeight;
@@ -169,8 +165,8 @@ function escapeButton(button) {
   const vv = window.visualViewport;
   const viewportWidth = vv ? vv.width : window.innerWidth;
   const viewportHeight = vv ? vv.height : window.innerHeight;
-  const viewportLeft = vv ? vv.offsetLeft : 0;
-  const viewportTop = vv ? vv.offsetTop : 0;
+  const viewportLeft = 0;
+  const viewportTop = 0;
   const margin = 15;
   const minX = viewportLeft + margin;
   const minY = viewportTop + margin;
@@ -247,6 +243,7 @@ function makeEscapeButton(text) {
   button.className = "button escape-button";
   button.textContent = text;
   let lastTrigger = 0;
+  let touchPointerDown = false;
 
   const trigger = event => {
     if (event && event.cancelable) event.preventDefault();
@@ -259,10 +256,19 @@ function makeEscapeButton(text) {
   button.addEventListener("pointerenter", event => {
     if (event.pointerType === "mouse" || event.pointerType === "") trigger(event);
   });
-  button.addEventListener("pointerdown", trigger);
+  button.addEventListener("pointerdown", event => {
+    if (event.pointerType === "touch") {
+      event.preventDefault();
+      touchPointerDown = true;
+      window.setTimeout(() => { touchPointerDown = false; }, 500);
+      escapeButton(button);
+      return;
+    }
+    trigger(event);
+  });
   button.addEventListener("click", event => {
     event.preventDefault();
-    if (performance.now() - lastTrigger > 280) trigger(event);
+    if (!touchPointerDown && performance.now() - lastTrigger > 280) trigger(event);
   });
   button.addEventListener("contextmenu", event => event.preventDefault());
   return button;
@@ -272,8 +278,8 @@ function clampEscapeButtons() {
   document.querySelectorAll(".escape-button.escaping-fixed").forEach(button => {
     const rect = button.getBoundingClientRect();
     const vv = window.visualViewport;
-    const left = vv ? vv.offsetLeft : 0;
-    const top = vv ? vv.offsetTop : 0;
+    const left = 0;
+    const top = 0;
     const width = vv ? vv.width : window.innerWidth;
     const height = vv ? vv.height : window.innerHeight;
     button.style.left = `${Math.max(left + 15, Math.min(rect.left, left + width - rect.width - 15))}px`;
