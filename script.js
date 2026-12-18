@@ -88,13 +88,13 @@ const questions = [
   {
     kicker: "A tiny plan",
     heading: "Now comes the important part... What should we do?",
-    options: ["Watch a movie", "Go for a long walk", "Both? 🥺❤️"],
+    options: ["Watch a movie", "Go for a long walk", "Both? ❤️"],
     answerKey: "plan"
   },
   {
     kicker: "Transportation arrangements",
     heading: "How should I pick you up?",
-    options: ["On your scooty?", "I'll come by cab", "Let's figure it out together ❤️"],
+    options: ["On scooty?", "I'll come by cab", "Let's figure it out together ❤️"],
     answerKey: "pickup"
   },
   {
